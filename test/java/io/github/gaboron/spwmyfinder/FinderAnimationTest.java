@@ -8,7 +8,7 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class FinderAnimationTest {
-    private final FinderAnimation animation = new FinderAnimation(560);
+    private final FinderAnimation animation = new FinderAnimation(560, 24);
     private final LyricCue plain = new LyricCue("云慢慢散开", 0, 2000, List.of());
     private final LyricCue timed = LyricCue.from(new LyricsLine(5000, 7000,
             List.of(new Cell(5000, 6000, "风"), new Cell(6000, 7000, "风")), "风风", ""));
@@ -55,6 +55,42 @@ public class FinderAnimationTest {
         animation.draw(timed, resumed, 5_100_000_000L);
         assertTrue(coverage(0, 280) > unsung * 1.3);
         assertFalse(animation.moving());
+    }
+
+    @Test public void unsungTextRemainsReadableAndSettlesOnTheOriginalMask() {
+        var paused = new PlaybackClock(5000, 0, false);
+        animation.draw(timed, paused, 0);
+        animation.draw(timed, paused, 500_000_000L);
+        long unsung = coverage(280, 560);
+        animation.draw(timed, new PlaybackClock(7000, 0, false), 600_000_000L);
+        long complete = coverage(280, 560);
+        assertTrue(complete > 0);
+        assertEquals(0.72, (double) unsung / complete, 0.01);
+        var original = new FinderLine(timed, 560, 24);
+        int[] frame = snapshot();
+        for (int i = 0; i < frame.length; i++) {
+            assertEquals(original.mask()[i] >>> 24, frame[i] >>> 24);
+        }
+    }
+
+    @Test public void colorOutlineSitsBehindTheInkAndClearsWithTheLine() {
+        int[] mask = new int[5 * 5];
+        mask[12] = 0xffffffff;
+        mask[13] = 0x80808080;
+        int[] clean = mask.clone();
+        int[] result = new int[mask.length];
+        FinderBitmap.outline(mask, result, 5);
+        assertArrayEquals(clean, mask);
+        assertEquals(mask[12], result[12]);
+        assertEquals(0, result[11] & 0xffffff);
+        assertTrue((result[11] >>> 24) > 0);
+        assertTrue((result[17] >>> 24) > (result[7] >>> 24));
+        assertEquals(0x808080, result[13] & 0xffffff);
+        assertTrue((result[13] >>> 24) > 128);
+        assertEquals(0, result[0]);
+        Arrays.fill(mask, 0);
+        FinderBitmap.outline(mask, result, 5);
+        assertArrayEquals(mask, result);
     }
 
     @Test public void timingsFollowTextOffsetsAndRejectMismatchedSources() {

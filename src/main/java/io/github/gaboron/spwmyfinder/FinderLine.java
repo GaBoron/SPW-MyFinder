@@ -21,30 +21,35 @@ final class FinderLine {
     final int firstX;
     final int lastX;
 
-    FinderLine(LyricCue cue, int width) {
+    FinderLine(LyricCue cue, int width, int height) {
         this.cue = cue;
-        var image = new BufferedImage(width, FinderBitmap.HEIGHT, BufferedImage.TYPE_INT_ARGB_PRE);
+        var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB_PRE);
         mask = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
         centers = new float[width];
         edges = new float[cue.words().size() + 1];
         var g = image.createGraphics();
         try {
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
-            var font = FinderTypography.forText(cue.text());
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_OFF);
+            var font = FinderTypography.forText(cue.text(), height);
             var layout = new TextLayout(cue.text(), font, g.getFontRenderContext());
             var bounds = layout.getBounds();
-            double scale = Math.min(1, (width - 16) / Math.max(1, bounds.getWidth()));
-            double x = width * 0.5 - scale * bounds.getCenterX();
-            double y = FinderBitmap.HEIGHT * 0.5 - scale * bounds.getCenterY();
+            double scale = Math.min(1, Math.min((width - 12) / Math.max(1, bounds.getWidth()),
+                    (height - 4) / Math.max(1, bounds.getHeight())));
+            int x = (int) Math.round(width * 0.5 - scale * bounds.getCenterX());
+            int y = (int) Math.round(height * 0.5 - scale * bounds.getCenterY());
             g.translate(x, y);
             g.scale(scale, scale);
             g.setColor(Color.WHITE);
-            // Finder recolors the entire alpha channel. A drop shadow here would
-            // become a second dark stroke underneath each glyph in monochrome mode.
-            g.fill(layout.getOutline(null));
-            firstX = Math.max(0, (int) Math.floor(x + scale * bounds.getMinX()));
-            lastX = Math.min(width, (int) Math.ceil(x + scale * bounds.getMaxX()));
+            // Keep font hinting at small sizes. The hinted ink can extend beyond the outline.
+            layout.draw(g, 0, 0);
+            sharpenEdges();
+            int left = 0;
+            int right = width;
+            while (left < right && !inkAt(left, 0)) left++;
+            while (right > left && !inkAt(right - 1, 0)) right--;
+            firstX = left;
+            lastX = right;
             groupGlyphs(layout, x, scale);
             edges[0] = firstX;
             for (int i = 1; i < edges.length; i++) {
@@ -55,6 +60,17 @@ final class FinderLine {
             edges[edges.length - 1] = lastX;
         } finally {
             g.dispose();
+        }
+    }
+
+    // Increase contrast around half coverage without hard-thresholding diagonals.
+    private void sharpenEdges() {
+        for (int i = 0; i < mask.length; i++) {
+            int a = mask[i] >>> 24;
+            if (a == 0 || a == 255) continue;
+            float t = a / 255f;
+            float smooth = t * t * (3 - 2 * t);
+            mask[i] = Math.round(255 * (t + 0.65f * (smooth - t))) * 0x01010101;
         }
     }
 
@@ -69,7 +85,7 @@ final class FinderLine {
                 if (offset == cue.text().length()) break;
                 float caret = layout.getCaretInfo(TextHitInfo.trailing(offset - 1))[0];
                 int end = (int) Math.round(x + scale * caret);
-                if (end <= start || end >= lastX || (inkAt(end - 1) && inkAt(end))) continue;
+                if (end <= start || end >= lastX || (inkAt(end - 1, 32) && inkAt(end, 32))) continue;
                 Arrays.fill(centers, start, end, (start + end) * 0.5f);
                 start = end;
             }
@@ -77,9 +93,9 @@ final class FinderLine {
         Arrays.fill(centers, start, lastX, (start + lastX) * 0.5f);
     }
 
-    private boolean inkAt(int column) {
+    private boolean inkAt(int column, int threshold) {
         for (int index = column; index < mask.length; index += centers.length) {
-            if ((mask[index] >>> 24) > 32) return true;
+            if ((mask[index] >>> 24) > threshold) return true;
         }
         return false;
     }

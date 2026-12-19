@@ -4,6 +4,7 @@ import com.sun.jna.Native;
 import com.sun.jna.platform.win32.Kernel32;
 import com.sun.jna.platform.win32.User32;
 import com.sun.jna.platform.win32.Win32Exception;
+import com.sun.jna.platform.win32.WinDef;
 import com.sun.jna.platform.win32.WinUser;
 import java.util.function.Consumer;
 import java.util.concurrent.locks.LockSupport;
@@ -23,7 +24,11 @@ final class MyFinderBridge implements AutoCloseable {
     private boolean closed;
 
     static boolean finderRunning() {
-        return USER.FindWindow("MyFinderApp", null) != null;
+        return finderWindow() != null;
+    }
+
+    static WinDef.HWND finderWindow() {
+        return USER.FindWindow("MyFinderApp", null);
     }
 
     MyFinderBridge(Consumer<MyFinderBridge> onFailure) {

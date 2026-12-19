@@ -9,15 +9,16 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
-/** The Finder scales this 48-pixel source to the height of its menu bar. */
+/** Size glyphs in physical pixels, leaving room for the word lift. */
 final class FinderTypography {
-    private static final int SIZE = 29;
+    private static final int SIZE = 18;
     private static final Font PRIMARY = preferredFace();
     private static final Font FALLBACK = new Font(Font.DIALOG, Font.PLAIN, SIZE);
 
-    static Font forText(String text) {
+    static Font forText(String text, int height) {
         var face = PRIMARY.canDisplayUpTo(text) == -1 ? PRIMARY : FALLBACK;
-        return face.deriveFont(Map.of(TextAttribute.TRACKING, 0.022f, TextAttribute.KERNING, TextAttribute.KERNING_ON));
+        return face.deriveFont(Map.of(TextAttribute.SIZE, (float) Math.round(height * SIZE / 24f),
+                TextAttribute.TRACKING, 0.022f, TextAttribute.KERNING, TextAttribute.KERNING_ON));
     }
 
     private static Font preferredFace() {

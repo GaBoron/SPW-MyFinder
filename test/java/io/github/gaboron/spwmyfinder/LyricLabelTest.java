@@ -7,7 +7,7 @@ import static org.junit.Assert.*;
 
 public class LyricLabelTest {
     @Test public void lyricGapProducesTransparentPixels() {
-        var animation = new FinderAnimation(480);
+        var animation = new FinderAnimation(480, 24);
         animation.draw(new LyricCue("上一句", 0, 0, java.util.List.of()), PlaybackClock.INITIAL, 0);
         animation.draw(LyricCue.EMPTY, PlaybackClock.INITIAL, 500_000_000L);
         var blank = animation.image();
@@ -16,13 +16,16 @@ public class LyricLabelTest {
     }
 
     @Test public void finderUsesPremultipliedPixelsAndTransparentEdges() {
-        var animation = new FinderAnimation(960);
         var cue = new LyricCue("晨光 Morning · 明日の空 ".repeat(4), 0, 0, java.util.List.of());
-        animation.draw(cue, PlaybackClock.INITIAL, 0);
-        animation.draw(cue, PlaybackClock.INITIAL, 600_000_000L);
-        var longLine = animation.image();
-        assertEquals(BufferedImage.TYPE_INT_ARGB_PRE, longLine.getType());
-        assertFitted(longLine);
+        for (int height : new int[] {20, 24, 30, 36, 48}) {
+            var animation = new FinderAnimation(20 * height, height);
+            animation.draw(cue, PlaybackClock.INITIAL, 0);
+            animation.draw(cue, PlaybackClock.INITIAL, 600_000_000L);
+            var longLine = animation.image();
+            assertEquals(BufferedImage.TYPE_INT_ARGB_PRE, longLine.getType());
+            assertEquals(height, longLine.getHeight());
+            assertFitted(longLine);
+        }
     }
 
     @Test public void desktopFitsLongMixedTextWithinTransparentEdges() throws Exception {

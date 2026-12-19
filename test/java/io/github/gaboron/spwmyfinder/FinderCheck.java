@@ -58,6 +58,12 @@ public final class FinderCheck {
             if (!USER.GetWindowRect(source, bounds) || bounds.right > USER.GetSystemMetrics(WinUser.SM_XVIRTUALSCREEN)) {
                 throw new AssertionError("Source overlaps the desktop");
             }
+            var bar = new WinDef.RECT();
+            if (!USER.GetWindowRect(USER.FindWindow("MyFinderApp", null), bar)
+                    || bar.bottom - bar.top != bounds.bottom - bounds.top) {
+                throw new AssertionError("Lyric source height does not match MyFinder");
+            }
+            System.out.println("Native lyric source " + (bounds.right - bounds.left) + " x " + (bounds.bottom - bounds.top));
             System.out.println("Watch the line rise, highlight, pause, seek and resume");
             Thread.sleep(1500);
             extension.onPositionUpdated(1500);
