@@ -36,6 +36,7 @@ tasks.jar {
         "Plugin-Name" to "SPW MyFinder",
         "Plugin-Description" to "将椒盐音乐当前歌词显示在 MyFinder 顶栏，未运行 MyFinder 时显示桌面歌词",
         "Plugin-Provider" to "GaBoron",
+        "Plugin-Open-Source-Url" to "https://github.com/GaBoron/SPW-MyFinder",
         "Plugin-Version" to project.version.toString(),
         "Plugin-Has-Config" to "false"
     )
