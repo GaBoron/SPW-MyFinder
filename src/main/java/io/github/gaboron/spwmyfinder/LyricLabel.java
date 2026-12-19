@@ -22,13 +22,17 @@ final class LyricLabel extends JComponent {
 
     @Override
     protected void paintComponent(Graphics graphics) {
-        if (line.isBlank() || getWidth() <= 12) return;
+        paintLine((Graphics2D) graphics, line, getWidth(), getHeight(), FONT);
+    }
+
+    static void paintLine(Graphics2D graphics, String line, int width, int height, Font font) {
+        if (line.isBlank() || width <= 12) return;
         var g = (Graphics2D) graphics.create();
         try {
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            var text = new TextLayout(line, FONT, g.getFontRenderContext());
-            float scale = Math.min(1f, (getWidth() - 12f) / Math.max(1f, text.getAdvance()));
-            g.translate(getWidth() / 2.0, getHeight() / 2.0);
+            var text = new TextLayout(line, font, g.getFontRenderContext());
+            float scale = Math.min(1f, (width - 12f) / Math.max(1f, text.getAdvance()));
+            g.translate(width / 2.0, height / 2.0);
             g.scale(scale, scale);
             float x = -text.getAdvance() / 2;
             float y = (text.getAscent() - text.getDescent()) / 2;

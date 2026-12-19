@@ -1,6 +1,7 @@
 package io.github.gaboron.spwmyfinder;
 
 import java.awt.Color;
+import java.awt.EventQueue;
 import java.awt.GraphicsConfiguration;
 import java.awt.GraphicsDevice.WindowTranslucency;
 import java.awt.GraphicsEnvironment;
@@ -10,14 +11,67 @@ import java.awt.Window;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import javax.swing.JDialog;
+import javax.swing.Timer;
 
-/** Lazily creates one transparent, non-activating desktop window on the AWT event thread. */
+/** Routes each line on the AWT event thread. The desktop window is the fallback. */
 final class LyricsWindow {
+    // Keep the capture alive across brief lyric gaps. SW_HIDE can make MyFinder
+    // briefly show a black preview. Longer gaps should release the media controls.
+    private final Timer releaseAfterGap = new Timer(2000, event -> closeBridge());
+    private MyFinderBridge bridge;
+    private boolean bridgeFailed;
+    private String current = "";
     private JDialog dialog;
     private LyricLabel label;
     private boolean unavailable;
 
+    LyricsWindow() {
+        releaseAfterGap.setRepeats(false);
+    }
+
     void display(String line) {
+        current = line;
+        if (useFinder(line)) {
+            if (dialog != null) dialog.setVisible(false);
+            return;
+        }
+        showDesktop(line);
+    }
+
+    private boolean useFinder(String line) {
+        if (bridgeFailed || (bridge == null && line.isBlank())) return false;
+        try {
+            if (!MyFinderBridge.finderRunning()) {
+                closeBridge();
+                return false;
+            }
+            if (bridge == null) bridge = new MyFinderBridge(this::bridgeUnavailable);
+            bridge.submit(line);
+            if (line.isBlank()) {
+                if (!releaseAfterGap.isRunning()) releaseAfterGap.start();
+            } else {
+                releaseAfterGap.stop();
+            }
+            return true;
+        } catch (LinkageError | RuntimeException error) {
+            bridgeFailed = true;
+            System.getLogger("SPW MyFinder").log(System.Logger.Level.WARNING, "无法连接 MyFinder", error);
+            closeBridge();
+            return false;
+        }
+    }
+
+    private void bridgeUnavailable(MyFinderBridge failed) {
+        EventQueue.invokeLater(() -> {
+            if (bridge != failed) return;
+            releaseAfterGap.stop();
+            bridge = null;
+            bridgeFailed = true;
+            showDesktop(current);
+        });
+    }
+
+    private void showDesktop(String line) {
         if (unavailable) return;
         if (line.isBlank()) {
             if (dialog != null) dialog.setVisible(false);
@@ -73,6 +127,14 @@ final class LyricsWindow {
     }
 
     void dispose() {
+        closeBridge();
         if (dialog != null) dialog.dispose();
+    }
+
+    private void closeBridge() {
+        releaseAfterGap.stop();
+        var old = bridge;
+        bridge = null;
+        if (old != null) old.close();
     }
 }
