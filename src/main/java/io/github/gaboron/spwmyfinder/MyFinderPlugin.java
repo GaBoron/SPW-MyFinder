@@ -4,6 +4,7 @@ import com.xuncorp.spw.workshop.api.PluginContext;
 import com.xuncorp.spw.workshop.api.SpwPlugin;
 import java.awt.EventQueue;
 import java.awt.GraphicsEnvironment;
+import java.util.function.Consumer;
 
 public final class MyFinderPlugin extends SpwPlugin {
     // PF4J creates the playback extension separately. Each start gets a new window lifetime.
@@ -24,12 +25,12 @@ public final class MyFinderPlugin extends SpwPlugin {
         active = window;
     }
 
-    static void showLine(String line) {
+    static void dispatch(Consumer<LyricsWindow> event) {
         var target = active;
         if (target == null) return;
         EventQueue.invokeLater(() -> {
             // Ignore callbacks queued before a disable or reload.
-            if (active == target) target.display(line);
+            if (active == target) event.accept(target);
         });
     }
 

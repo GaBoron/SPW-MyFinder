@@ -3,40 +3,59 @@ package io.github.gaboron.spwmyfinder;
 import com.xuncorp.spw.workshop.api.PlaybackExtensionPoint;
 import java.util.List;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 
 /** Only observes the lyrics selected by SPW, including lyrics supplied by another plugin. */
 public final class PlaybackLyrics implements PlaybackExtensionPoint {
-    private static final Pattern LINE_BREAK = Pattern.compile("\\h*\\R(?:\\h|\\R)*");
-    private final Consumer<String> display;
+    private final Consumer<LyricCue> display;
 
     public PlaybackLyrics() {
-        this(MyFinderPlugin::showLine);
+        this(cue -> MyFinderPlugin.dispatch(window -> window.display(cue)));
     }
 
-    PlaybackLyrics(Consumer<String> display) {
+    PlaybackLyrics(Consumer<LyricCue> display) {
         this.display = display;
     }
 
     @Override
     public String onBeforeLoadLyrics(MediaItem item) {
-        display.accept("");
+        MyFinderPlugin.dispatch(LyricsWindow::resetClock);
+        display.accept(LyricCue.EMPTY);
         return null;
     }
 
     @Override
     public void onLyricsLineUpdated(LyricsLine line) {
-        String text = line == null ? null : line.getPureMainText();
-        display.accept(text == null ? "" : LINE_BREAK.matcher(text).replaceAll(" ").strip());
+        display.accept(LyricCue.from(line));
+    }
+
+    @Override
+    public void onPositionUpdated(long position) {
+        long now = System.nanoTime();
+        MyFinderPlugin.dispatch(window -> window.position(position, now, false));
+    }
+
+    @Override
+    public void onSeekTo(long position) {
+        long now = System.nanoTime();
+        MyFinderPlugin.dispatch(window -> window.position(position, now, true));
+    }
+
+    @Override
+    public void onIsPlayingChanged(boolean playing) {
+        long now = System.nanoTime();
+        MyFinderPlugin.dispatch(window -> window.playing(playing, now));
     }
 
     @Override
     public void onLyricsLinesUpdated(List<LyricsLine> lines) {
-        if (lines.isEmpty()) display.accept("");
+        if (lines.isEmpty()) display.accept(LyricCue.EMPTY);
     }
 
     @Override
     public void onStateChanged(State state) {
-        if (state == State.Idle || state == State.Ended) display.accept("");
+        if (state == State.Idle || state == State.Ended) {
+            MyFinderPlugin.dispatch(LyricsWindow::resetClock);
+            display.accept(LyricCue.EMPTY);
+        }
     }
 }

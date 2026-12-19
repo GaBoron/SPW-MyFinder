@@ -51,15 +51,26 @@ public final class FinderCheck {
     private static void exercise(SpwPlugin plugin, PlaybackExtensionPoint extension) throws Exception {
         try {
             plugin.start();
-            extension.onLyricsLineUpdated(line("SPW MyFinder  ·  雨后的天空"));
+            extension.onLyricsLineUpdated(line("海面吹来一阵晚风"));
             await(FinderCheck::visible, "Source was not shown");
             var source = find();
             var bounds = new WinDef.RECT();
             if (!USER.GetWindowRect(source, bounds) || bounds.right > USER.GetSystemMetrics(WinUser.SM_XVIRTUALSCREEN)) {
                 throw new AssertionError("Source overlaps the desktop");
             }
-            System.out.println("Expect the bilingual line followed by a shorter line");
-            Thread.sleep(3900);
+            System.out.println("Watch the line rise, highlight, pause, seek and resume");
+            Thread.sleep(1500);
+            extension.onPositionUpdated(1500);
+            extension.onIsPlayingChanged(true);
+            extension.onLyricsLineUpdated(timedLine());
+            Thread.sleep(1720);
+            extension.onIsPlayingChanged(false);
+            Thread.sleep(600);
+            extension.onSeekTo(3000);
+            extension.onIsPlayingChanged(true);
+            Thread.sleep(2150);
+            extension.onLyricsLineUpdated(line("When the tide comes in"));
+            Thread.sleep(1350);
             extension.onLyricsLineUpdated(null);
             Thread.sleep(300);
             extension.onLyricsLineUpdated(line("第二句"));
@@ -91,6 +102,16 @@ public final class FinderCheck {
 
     private static PlaybackExtensionPoint.LyricsLine line(String text) {
         return new PlaybackExtensionPoint.LyricsLine(0, 5000, List.of(), text, "");
+    }
+
+    private static PlaybackExtensionPoint.LyricsLine timedLine() {
+        String text = "我听见星光，落在你身旁";
+        var cells = new java.util.ArrayList<PlaybackExtensionPoint.LyricsLine.Cell>();
+        for (int i = 0; i < text.length(); i++) {
+            int start = 1500 + 320 * i;
+            cells.add(new PlaybackExtensionPoint.LyricsLine.Cell(start, start + 320, text.substring(i, i + 1)));
+        }
+        return new PlaybackExtensionPoint.LyricsLine(1500, 1500 + 320 * text.length(), cells, text, "");
     }
 
     private static WinDef.HWND find() {

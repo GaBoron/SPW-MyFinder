@@ -18,9 +18,12 @@ final class FinderSourceWindow implements AutoCloseable {
     private final WinUser.WNDCLASSEX type = new WinUser.WNDCLASSEX();
     private final WinDef.HWND handle;
     private final int width;
+    private final FinderAnimation animation;
+    private final FinderBitmap bitmap;
 
     FinderSourceWindow() {
         width = Math.clamp(USER.GetSystemMetrics(WinUser.SM_CXSCREEN) / 2, 480, 960);
+        animation = new FinderAnimation(width);
         type.cbSize = type.size();
         type.lpszClassName = CLASS_NAME;
         type.hInstance = Kernel32.INSTANCE.GetModuleHandle(null);
@@ -32,6 +35,12 @@ final class FinderSourceWindow implements AutoCloseable {
             handle = USER.CreateWindowEx(styles, CLASS_NAME, TITLE, WinUser.WS_POPUP,
                     left(), 0, width, FinderBitmap.HEIGHT, null, null, type.hInstance, null);
             if (handle == null) throw new Win32Exception(Native.getLastError());
+            try {
+                bitmap = new FinderBitmap(width);
+            } catch (RuntimeException | Error failure) {
+                USER.DestroyWindow(handle);
+                throw failure;
+            }
         } catch (RuntimeException | Error failure) {
             USER.UnregisterClass(CLASS_NAME, type.hInstance);
             throw failure;
@@ -43,14 +52,17 @@ final class FinderSourceWindow implements AutoCloseable {
         return USER.GetSystemMetrics(WinUser.SM_XVIRTUALSCREEN) - width - 64;
     }
 
-    void display(String line) {
-        // Empty text publishes transparent pixels without invalidating the preview.
-        FinderBitmap.publish(handle, left(), width, line);
-        if (!USER.IsWindowVisible(handle)) USER.ShowWindow(handle, WinUser.SW_SHOWNOACTIVATE);
+    boolean display(LyricCue cue, PlaybackClock clock, long nowNs) {
+        if (animation.draw(cue, clock, nowNs)) {
+            bitmap.publish(handle, left(), animation.image());
+            if (!USER.IsWindowVisible(handle)) USER.ShowWindow(handle, WinUser.SW_SHOWNOACTIVATE);
+        }
+        return animation.moving();
     }
 
     @Override
     public void close() {
+        bitmap.close();
         USER.DestroyWindow(handle);
         if (!USER.UnregisterClass(CLASS_NAME, type.hInstance)) {
             throw new Win32Exception(Native.getLastError());

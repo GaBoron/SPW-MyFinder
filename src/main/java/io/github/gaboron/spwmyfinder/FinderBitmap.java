@@ -1,40 +1,35 @@
 package io.github.gaboron.spwmyfinder;
 
 import com.sun.jna.Native;
+import com.sun.jna.Pointer;
 import com.sun.jna.platform.win32.GDI32;
 import com.sun.jna.platform.win32.User32;
 import com.sun.jna.platform.win32.Win32Exception;
 import com.sun.jna.platform.win32.WinDef;
 import com.sun.jna.platform.win32.WinGDI;
+import com.sun.jna.platform.win32.WinNT;
 import com.sun.jna.platform.win32.WinUser;
 import com.sun.jna.ptr.PointerByReference;
-import java.awt.Font;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 
-/** UpdateLayeredWindow copies the pixels, so no bitmap or DC needs to survive a line change. */
-final class FinderBitmap {
+/** One top-down, premultiplied 32-bit DIB, owned by the Win32 window thread. */
+final class FinderBitmap implements AutoCloseable {
     static final int HEIGHT = 48;
-    private static final Font UI_FONT = new Font("Microsoft YaHei UI", Font.PLAIN, 31);
-    private static final Font FALLBACK = new Font(Font.DIALOG, Font.PLAIN, 31);
+    private final GDI32 gdi = GDI32.INSTANCE;
+    private final WinDef.HDC dc;
+    private final WinUser.BLENDFUNCTION blend = new WinUser.BLENDFUNCTION();
+    private final WinUser.SIZE size;
+    private final WinDef.POINT origin = new WinDef.POINT(0, 0);
+    private final WinDef.POINT destination = new WinDef.POINT();
+    private final Pointer bits;
+    private WinDef.HBITMAP bitmap;
+    private WinNT.HANDLE previous;
 
-    static BufferedImage render(int width, String line) {
-        var image = new BufferedImage(width, HEIGHT, BufferedImage.TYPE_INT_ARGB_PRE);
-        var graphics = image.createGraphics();
-        try {
-            Font font = UI_FONT.canDisplayUpTo(line) < 0 ? UI_FONT : FALLBACK;
-            LyricLabel.paintLine(graphics, line, width, HEIGHT, font);
-        } finally {
-            graphics.dispose();
-        }
-        return image;
-    }
-
-    static void publish(WinDef.HWND window, int left, int width, String line) {
-        var image = render(width, line);
-        var pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
-
-        // Little-endian premultiplied ARGB ints match BGRA bytes in a top-down 32-bit DIB.
+    FinderBitmap(int width) {
+        size = new WinUser.SIZE(width, HEIGHT);
+        blend.SourceConstantAlpha = (byte) 255;
+        blend.AlphaFormat = WinUser.AC_SRC_ALPHA;
         var info = new WinGDI.BITMAPINFO();
         info.bmiHeader.biSize = info.bmiHeader.size();
         info.bmiHeader.biWidth = width;
@@ -42,34 +37,38 @@ final class FinderBitmap {
         info.bmiHeader.biPlanes = 1;
         info.bmiHeader.biBitCount = 32;
         info.bmiHeader.biCompression = WinGDI.BI_RGB;
-        var bits = new PointerByReference();
-        var gdi = GDI32.INSTANCE;
-        var dc = gdi.CreateCompatibleDC(null);
+        var address = new PointerByReference();
+        dc = gdi.CreateCompatibleDC(null);
         if (dc == null) throw new Win32Exception(Native.getLastError());
-        WinDef.HBITMAP bitmap = null;
         try {
-            bitmap = gdi.CreateDIBSection(dc, info, WinGDI.DIB_RGB_COLORS, bits, null, 0);
+            bitmap = gdi.CreateDIBSection(dc, info, WinGDI.DIB_RGB_COLORS, address, null, 0);
             if (bitmap == null) throw new Win32Exception(Native.getLastError());
-            bits.getValue().write(0, pixels, 0, pixels.length);
-            var previous = gdi.SelectObject(dc, bitmap);
+            bits = address.getValue();
+            previous = gdi.SelectObject(dc, bitmap);
             if (previous == null) throw new Win32Exception(Native.getLastError());
-            try {
-                update(window, left, width, dc);
-            } finally {
-                gdi.SelectObject(dc, previous);
-            }
-        } finally {
-            gdi.DeleteDC(dc);
-            if (bitmap != null) gdi.DeleteObject(bitmap);
+        } catch (RuntimeException | Error failure) {
+            close();
+            throw failure;
         }
     }
 
-    private static void update(WinDef.HWND window, int left, int width, WinDef.HDC dc) {
-        var blend = new WinUser.BLENDFUNCTION();
-        blend.SourceConstantAlpha = (byte) 255;
-        blend.AlphaFormat = WinUser.AC_SRC_ALPHA;
-        boolean copied = User32.INSTANCE.UpdateLayeredWindow(window, null, new WinDef.POINT(left, 0),
-                new WinUser.SIZE(width, HEIGHT), dc, new WinDef.POINT(0, 0), 0, blend, WinUser.ULW_ALPHA);
+    void publish(WinDef.HWND window, int left, BufferedImage frame) {
+        if (frame.getWidth() != size.cx || frame.getHeight() != HEIGHT
+                || frame.getType() != BufferedImage.TYPE_INT_ARGB_PRE) {
+            throw new IllegalArgumentException("Unexpected Finder frame format");
+        }
+        var pixels = ((DataBufferInt) frame.getRaster().getDataBuffer()).getData();
+        bits.write(0, pixels, 0, size.cx * HEIGHT);
+        destination.x = left;
+        boolean copied = User32.INSTANCE.UpdateLayeredWindow(window, null, destination,
+                size, dc, origin, 0, blend, WinUser.ULW_ALPHA);
         if (!copied) throw new Win32Exception(Native.getLastError());
+    }
+
+    @Override
+    public void close() {
+        if (previous != null) gdi.SelectObject(dc, previous);
+        gdi.DeleteDC(dc);
+        if (bitmap != null) gdi.DeleteObject(bitmap);
     }
 }

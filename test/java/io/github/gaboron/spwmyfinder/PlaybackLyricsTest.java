@@ -10,7 +10,7 @@ import static org.junit.Assert.*;
 
 public class PlaybackLyricsTest {
     private final AtomicReference<String> visible = new AtomicReference<>();
-    private final PlaybackLyrics playback = new PlaybackLyrics(visible::set);
+    private final PlaybackLyrics playback = new PlaybackLyrics(cue -> visible.set(cue.text()));
     private final LyricsLine line = new LyricsLine(0, 2000, List.of(), "  第一行\r\n 第二行  ", "translation");
 
     @Test public void displaysOnlyTheMainLineAndKeepsItWhenPaused() {

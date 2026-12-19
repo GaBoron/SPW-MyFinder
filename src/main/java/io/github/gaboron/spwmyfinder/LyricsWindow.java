@@ -20,7 +20,8 @@ final class LyricsWindow {
     private final Timer releaseAfterGap = new Timer(2000, event -> closeBridge());
     private MyFinderBridge bridge;
     private boolean bridgeFailed;
-    private String current = "";
+    private LyricCue current = LyricCue.EMPTY;
+    private PlaybackClock clock = PlaybackClock.INITIAL;
     private JDialog dialog;
     private LyricLabel label;
     private boolean unavailable;
@@ -29,25 +30,48 @@ final class LyricsWindow {
         releaseAfterGap.setRepeats(false);
     }
 
-    void display(String line) {
-        current = line;
-        if (useFinder(line)) {
+    void resetClock() {
+        clock = PlaybackClock.INITIAL;
+    }
+
+    void position(long position, long now, boolean seek) {
+        clock = clock.withPosition(position, now);
+        if (seek && (position < current.startMs()
+                || (current.endMs() > current.startMs() && position >= current.endMs()))) {
+            display(LyricCue.EMPTY);
+            return;
+        }
+        updateProgress();
+    }
+
+    void playing(boolean playing, long now) {
+        clock = clock.withPlaying(playing, now);
+        updateProgress();
+    }
+
+    private void updateProgress() {
+        if (bridge != null && !current.words().isEmpty()) bridge.submit(current, clock);
+    }
+
+    void display(LyricCue cue) {
+        current = cue;
+        if (useFinder(cue)) {
             if (dialog != null) dialog.setVisible(false);
             return;
         }
-        showDesktop(line);
+        showDesktop(cue.text());
     }
 
-    private boolean useFinder(String line) {
-        if (bridgeFailed || (bridge == null && line.isBlank())) return false;
+    private boolean useFinder(LyricCue cue) {
+        if (bridgeFailed || (bridge == null && cue.text().isEmpty())) return false;
         try {
             if (!MyFinderBridge.finderRunning()) {
                 closeBridge();
                 return false;
             }
             if (bridge == null) bridge = new MyFinderBridge(this::bridgeUnavailable);
-            bridge.submit(line);
-            if (line.isBlank()) {
+            bridge.submit(cue, clock);
+            if (cue.text().isEmpty()) {
                 if (!releaseAfterGap.isRunning()) releaseAfterGap.start();
             } else {
                 releaseAfterGap.stop();
@@ -67,7 +91,7 @@ final class LyricsWindow {
             releaseAfterGap.stop();
             bridge = null;
             bridgeFailed = true;
-            showDesktop(current);
+            showDesktop(current.text());
         });
     }
 

@@ -7,13 +7,20 @@ import static org.junit.Assert.*;
 
 public class LyricLabelTest {
     @Test public void lyricGapProducesTransparentPixels() {
-        var blank = FinderBitmap.render(480, "");
+        var animation = new FinderAnimation(480);
+        animation.draw(new LyricCue("上一句", 0, 0, java.util.List.of()), PlaybackClock.INITIAL, 0);
+        animation.draw(LyricCue.EMPTY, PlaybackClock.INITIAL, 500_000_000L);
+        var blank = animation.image();
         int[] pixels = blank.getRGB(0, 0, blank.getWidth(), blank.getHeight(), null, 0, blank.getWidth());
         assertArrayEquals(new int[pixels.length], pixels);
     }
 
     @Test public void finderUsesPremultipliedPixelsAndTransparentEdges() {
-        var longLine = FinderBitmap.render(960, "晨光 Morning · 明日の空 ".repeat(4));
+        var animation = new FinderAnimation(960);
+        var cue = new LyricCue("晨光 Morning · 明日の空 ".repeat(4), 0, 0, java.util.List.of());
+        animation.draw(cue, PlaybackClock.INITIAL, 0);
+        animation.draw(cue, PlaybackClock.INITIAL, 600_000_000L);
+        var longLine = animation.image();
         assertEquals(BufferedImage.TYPE_INT_ARGB_PRE, longLine.getType());
         assertFitted(longLine);
     }

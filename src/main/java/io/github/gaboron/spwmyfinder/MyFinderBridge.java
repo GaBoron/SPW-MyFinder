@@ -6,16 +6,20 @@ import com.sun.jna.platform.win32.User32;
 import com.sun.jna.platform.win32.Win32Exception;
 import com.sun.jna.platform.win32.WinUser;
 import java.util.function.Consumer;
+import java.util.concurrent.locks.LockSupport;
 
 /** A Win32 window must process messages and be destroyed on the thread that created it. */
 final class MyFinderBridge implements AutoCloseable {
     private static final int LINE_CHANGED = WinUser.WM_USER + 1;
+    private static final int PM_REMOVE = 1;
+    private static final long FRAME_NS = 1_000_000_000L / 60;
     private static final User32 USER = User32.INSTANCE;
     private static final System.Logger LOG = System.getLogger("SPW MyFinder");
     private final Thread thread;
     private final Consumer<MyFinderBridge> onFailure;
     private int threadId;
-    private String latest = "";
+    private LyricCue latest = LyricCue.EMPTY;
+    private PlaybackClock clock = PlaybackClock.INITIAL;
     private boolean closed;
 
     static boolean finderRunning() {
@@ -27,9 +31,10 @@ final class MyFinderBridge implements AutoCloseable {
         thread = Thread.ofPlatform().daemon().name("SPW MyFinder lyrics").start(this::run);
     }
 
-    synchronized void submit(String line) {
-        if (closed || line.equals(latest)) return;
-        latest = line;
+    synchronized void submit(LyricCue cue, PlaybackClock anchor) {
+        if (closed || (cue.equals(latest) && clock.equals(anchor))) return;
+        latest = cue;
+        clock = anchor;
         // The first frame is read directly once the thread has a message queue.
         if (threadId != 0) wake();
     }
@@ -49,17 +54,24 @@ final class MyFinderBridge implements AutoCloseable {
                 threadId = Kernel32.INSTANCE.GetCurrentThreadId();
             }
             try (var window = new FinderSourceWindow()) {
-                String painted = "";
                 while (true) {
-                    String line;
+                    LyricCue cue;
+                    PlaybackClock anchor;
                     synchronized (this) {
                         if (closed) return;
-                        line = latest;
+                        cue = latest;
+                        anchor = clock;
                     }
-                    if (!line.equals(painted)) {
-                        window.display(line);
-                        painted = line;
+                    long now = System.nanoTime();
+                    if (window.display(cue, anchor, now)) {
+                        while (USER.PeekMessage(message, null, 0, 0, PM_REMOVE)) {
+                            if (message.message == WinUser.WM_QUIT) return;
+                            if (message.hWnd != null) USER.DispatchMessage(message);
+                        }
+                        LockSupport.parkNanos(FRAME_NS - (System.nanoTime() - now));
+                        continue;
                     }
+                    // No timer or polling when the line is settled, paused or blank.
                     int result = USER.GetMessage(message, null, 0, 0);
                     if (result == -1) throw new Win32Exception(Native.getLastError());
                     if (result == 0) break;
