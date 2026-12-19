@@ -23,10 +23,11 @@ final class FinderTypography {
     private static Font preferredFace() {
         // AWT on Windows may omit per-user fonts from its family list. Load just
         // the selected local face, without registering or redistributing it.
-        for (String name : List.of("MiSans Medium", "PingFang SC", "Source Han Sans CN Medium")) {
+        for (String name : List.of("MiSans Demibold", "MiSans Medium", "PingFang SC", "Source Han Sans CN Medium")) {
             var installed = new Font(name, Font.PLAIN, SIZE);
             if (!installed.getFamily().equals(Font.DIALOG) && installed.canDisplay('歌')) return installed;
             String file = switch (name) {
+                case "MiSans Demibold" -> "MiSans-Demibold.otf";
                 case "MiSans Medium" -> "MiSans-Medium.otf";
                 case "PingFang SC" -> "PingFangSC-Regular.otf";
                 default -> "思源黑体 CN-Medium.otf";
