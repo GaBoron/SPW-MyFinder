@@ -2,7 +2,7 @@
 
 在 Windows 的 MyDockFinder 顶栏显示椒盐音乐当前播放的单行歌词。歌词来自 SPW，使用播放器或其他插件选定的原文。插件不会联网搜词，也不会修改 MyDockFinder 的配置。
 
-[![最新版本](docs/badges/release.svg)](https://github.com/GaBoron/SPW-MyFinder/releases/latest) [![安装指南](docs/badges/install.svg)](#开启顶栏歌词) [![故障排查](docs/badges/troubleshoot.svg)](#看不到歌词时) [![构建指南](docs/badges/build.svg)](#构建和联调)
+[![v0.1.0](docs/badges/release.svg)](https://github.com/GaBoron/SPW-MyFinder/releases/tag/v0.1.0) ![Windows](docs/badges/windows.svg) [![安装指南](docs/badges/install.svg)](#开启顶栏歌词) [![故障排查](docs/badges/troubleshoot.svg)](#看不到歌词时) [![构建指南](docs/badges/build.svg)](#构建和联调)
 
 ## 开启顶栏歌词
 
